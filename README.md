@@ -96,7 +96,7 @@ Kotlin DSL：
 
 ```kotlin
 dependencies {
-    implementation("com.github.anyeshitu:ShapeShadowView:1.1.14")
+    implementation("com.github.anyeshitu:ShapeShadowView:1.1.16")
 }
 ```
 
@@ -104,7 +104,7 @@ Groovy DSL：
 
 ```groovy
 dependencies {
-    implementation 'com.github.anyeshitu:ShapeShadowView:1.1.14'
+    implementation 'com.github.anyeshitu:ShapeShadowView:1.1.16'
 }
 ```
 
@@ -120,7 +120,7 @@ Gradle 通常会按宿主工程的 dependency resolution 规则选择最终版�
 AppCompat 版本，可以排除库传递的 AppCompat，再由宿主工程统一提供：
 
 ```groovy
-implementation('com.github.anyeshitu:ShapeShadowView:1.1.14') {
+implementation('com.github.anyeshitu:ShapeShadowView:1.1.16') {
     // 由宿主工程统一管理 AppCompat 版本，避免三方依赖改变主题行为。
     exclude group: 'androidx.appcompat', module: 'appcompat'
 }
@@ -136,7 +136,7 @@ Dialog Context 应使用匹配的 AndroidX/Material theme。
 
 1. 确认 GitHub repository 为 public。
 2. 确认 JitPack repository 已加入 `settings.gradle(.kts)`，而不是只加入 module 文件。
-3. 确认依赖版本对应已推送的 Git tag，例如 `1.1.14`。
+3. 确认依赖版本对应已推送的 Git tag，例如 `1.1.16`。
 4. 在 JitPack 页面检查该 tag 的 build log；JitPack 需要能够访问公开仓库和 tag。
 
 ## Local Module

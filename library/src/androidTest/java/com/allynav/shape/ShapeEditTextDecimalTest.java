@@ -21,11 +21,11 @@ import com.allynav.shape.view.ShapeEditText;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
-/** ʹ����ʵ Editable ��ؼ��¼���֤ʮ�������롢ҵ��ص�ʱ���ı��ֶ��ų��� */
+/** 使用真实 Editable 和控件事件验证十进制舍入、回调时序及文本字段排除。 */
 @RunWith(AndroidJUnit4.class)
 public final class ShapeEditTextDecimalTest {
 
-    /** ���Ƕ����Ƹ��㳣�����㡢��λ�͸����� HALF_UP ���塣 */
+    /** 覆盖二进制浮点常见边界、进位和负数的 HALF_UP 行为。 */
     @Test
     public void decimalInputRoundsHalfUpWithoutBinaryConversion() {
         TestInput input = newInput();
@@ -40,7 +40,7 @@ public final class ShapeEditTextDecimalTest {
         }
     }
 
-    /** ȷ�ϰ�ť�����ύ��ͬһ�� Editable �Ϳؼ��ı���ʹ���������� */
+    /** 确认保存前更新同一个 Editable，使持有该对象的业务代码读取一致。 */
     @Test
     public void editableReplacementRoundsBeforeConfirmation() {
         TestInput input = newInput();
@@ -52,7 +52,7 @@ public final class ShapeEditTextDecimalTest {
         assertEquals("12.35", input.getText().toString());
     }
 
-    /** ��γ��ʹ�ð�λ���ȣ��������궼�ܱ�����ȷ��С��λ�� */
+    /** 经纬度可使用八位精度，正负坐标和补零均保留正确位数。 */
     @Test
     public void coordinatesUseEightPlaces() {
         TestInput input = newInput();
@@ -68,7 +68,7 @@ public final class ShapeEditTextDecimalTest {
         assertEquals("31.20000000", input.getText().toString());
     }
 
-    /** ��λ�����ճ������ֵ����һ�£������������λʱ��ǰ��������ۼƽ�λ�� */
+    /** 逐位输入与一次粘贴得到相同结果，编辑中不提前舍入。 */
     @Test
     public void sequentialTypingRoundsOnlyOnce() {
         TestInput input = newInput();
@@ -83,7 +83,7 @@ public final class ShapeEditTextDecimalTest {
         assertEquals("1.23", input.getText().toString());
     }
 
-    /** �۽�����ʱ����δ����ı������ⲹ���谭�������롣 */
+    /** 编辑期间保留中间态，未能解析的内容在格式化时保持原文。 */
     @Test
     public void incompleteInputRemainsEditable() {
         TestInput input = newInput();
@@ -98,7 +98,7 @@ public final class ShapeEditTextDecimalTest {
         }
     }
 
-    /** �ı��е����֡��˺ź����붼������Ϊ�ɽ���Ϊ���־ͱ��Զ���д�� */
+    /** 文本、账号、密码、电话和整数不因内容可解析为数字而被改写。 */
     @Test
     public void textPhoneIntegerAndPasswordRemainUnchanged() {
         TestInput input = newInput();
@@ -121,7 +121,7 @@ public final class ShapeEditTextDecimalTest {
         assertEquals("001.23456", input.getText().toString());
     }
 
-    /** ��Ҫ����ǰ�������ֵ��ʶ������ʽ�ر����롣 */
+    /** 需要保留前导零的数字标识可显式关闭舍入。 */
     @Test
     public void disabledPrecisionPreservesOriginalText() {
         TestInput input = newInput();
@@ -131,7 +131,7 @@ public final class ShapeEditTextDecimalTest {
         assertEquals("001.23456", input.getText().toString());
     }
 
-    /** ʧ������ص�ִ��ǰ�Ѿ�������λ�����Ҳ������ռ��̹��ܿ��ء� */
+    /** 业务失焦回调读取补足位数后的文本，且不依赖收键盘功能开关。 */
     @Test
     public void focusListenerReadsFormattedValue() {
         TestInput input = newInput();
@@ -145,7 +145,7 @@ public final class ShapeEditTextDecimalTest {
         assertEquals("1.20", observed[0]);
     }
 
-    /** �ⲿ IME ��������ʹ�����¼���Ҳ��������Ѿ��淶�����ı��� */
+    /** 外部 IME 监听器即使消费事件，也能读取已格式化的文本。 */
     @Test
     public void editorListenerReadsFormattedValue() {
         TestInput input = newInput();
@@ -159,7 +159,7 @@ public final class ShapeEditTextDecimalTest {
         assertEquals("1.20", observed[0]);
     }
 
-    /** Ӳ�����ּ��̻س�Ҳ�ܲ��뾫�ȡ� */
+    /** 数字键盘回车也会触发精度处理。 */
     @Test
     public void hardwareEnterFormatsValue() {
         TestInput input = newInput();
@@ -169,7 +169,7 @@ public final class ShapeEditTextDecimalTest {
         assertEquals("1.20", input.getText().toString());
     }
 
-    /** ԭ�г��ȹ������������̻����ı���ѡ��Χ������ʵ�ʳ���Ϊ׼�� */
+    /** 保留现有长度过滤器，选择范围依据过滤后的实际文本长度设置。 */
     @Test
     public void existingLengthFilterDoesNotCauseSelectionOverflow() {
         TestInput input = newInput();
@@ -181,7 +181,7 @@ public final class ShapeEditTextDecimalTest {
         assertEquals(3, input.getSelectionStart());
     }
 
-    /** ���˺���ı�����״̬Ĭ��ֵ�����ȡ������Ҳ���ָܻ������ܾ����ַ��� */
+    /** 状态刷新不得恢复被过滤器拒绝的字符。 */
     @Test
     public void stateRefreshKeepsFilteredProgrammaticText() {
         TestInput input = newInput();
@@ -193,7 +193,7 @@ public final class ShapeEditTextDecimalTest {
         assertEquals("12.3", input.getText().toString());
     }
 
-    /** ����ȷ�������ύ��ͨ��ֵ�;�γ�ȣ�ͬʱ����ͬһ�����е��˺�ԭ�ġ� */
+    /** 表单确认同时处理普通小数和经纬度，并保留同表单中的账号原文。 */
     @Test
     public void formConfirmationFormatsDecimalFieldsOnly() {
         TestInput normal = newInput();
@@ -214,7 +214,7 @@ public final class ShapeEditTextDecimalTest {
         assertEquals("001.2345", account.getText().toString());
     }
 
-    /** ����ֻ��¶�ܱ����Ľ����¼�����������ʼ��ֱ��ʹ�� ShapeEditText�� */
+    /** 仅向测试暴露受保护的失焦回调，初始化和编辑行为仍由 ShapeEditText 提供。 */
     private static final class TestInput extends ShapeEditText {
         TestInput(Context context) {
             super(context);

@@ -24,13 +24,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 /**
- *    author : Android ���Ӹ�
+ *    author : Android 轮子哥
  *    github : https://github.com/getActivity/ShapeView
  *    time   : 2021/07/17
- *    desc   : ֧�� Shape ������״̬����ɫ���������ߵ� EditText
+ *    desc   : 支持 Shape 背景、状态文字颜色和描边的 EditText
  *
- * <p>����� Editable �������ڼ����� AppCompatEditText ���𡣱���ֻͬ�����������ֻ��ơ�
- * ��ѡ״̬�ı���ʮ���ƾ��ȣ��Լ�һ��Ĭ�Ϲرյ��ռ���ί�С�</p>
+ * <p>保留 AppCompatEditText 的 Editable 和编辑行为，补充状态文字、十进制精度处理，
+ * 以及默认关闭的收键盘功能。</p>
  */
 public class ShapeEditText extends AppCompatEditText implements
         IGetShapeDrawableBuilder, IGetTextColorBuilder, IGetTextStateDelegate {
@@ -41,9 +41,9 @@ public class ShapeEditText extends AppCompatEditText implements
     private final TextColorBuilder mTextColorBuilder;
     private final TextStateDelegate mTextStateDelegate;
     private final CloseKeyboardEditTextDelegate mCloseKeyboardEditTextDelegate;
-    /** ��ͨС��������λ����γ����ʽ���ð�λ��-1 ��ʾ��������ԭ�ġ� */
+    /** 普通小数默认保留两位，经纬度可显式设置八位，-1 表示保留输入原文。 */
     private int mDecimalScale = 2;
-    /** ��ֹ�����ı�����ҵ����������ٴν��뾫�ȴ����� */
+    /** 防止格式化触发业务监听器时再次进入精度处理。 */
     private boolean mFormattingDecimal;
 
     public ShapeEditText(Context context) {
@@ -57,7 +57,7 @@ public class ShapeEditText extends AppCompatEditText implements
     public ShapeEditText(Context context, AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
 
-        // ���� Builder ������Ը��ƺ��������� TypedArray����Ӧ�ó�ʼ��ۡ�
+        // Builder 在回收 TypedArray 前读取属性，再应用控件初始外观。
         TypedArray typedArray = context.obtainStyledAttributes(attrs, R.styleable.ShapeEditText);
         mShapeDrawableBuilder = new ShapeDrawableBuilder(this, attrs, typedArray, STYLEABLE);
         mTextColorBuilder = new TextColorBuilder(this, typedArray, STYLEABLE);
@@ -90,20 +90,16 @@ public class ShapeEditText extends AppCompatEditText implements
             super.setText(text, type);
         }
         if (mTextStateDelegate != null) {
-            // ���Ȼ�Χ���������ܸı���Σ�״̬�ָ������¼ʵ����Ч���ı���
+            // 以过滤器处理后的实际文本更新状态恢复值。
             mTextStateDelegate.onTextSet(getText());
         }
     }
 
     /**
-     * ͬ���û�ֱ�ӱ༭�������ı��仯��
+     * 同步用户输入、删除和粘贴后发生的 Editable 变化。
      *
-     * <p>�������롢ɾ����ճ�����޸� EditText �� Editable����ͨ������ص�֪ͨ�ؼ���
-     * �������ٴν��� {@link #setText(CharSequence, BufferType)}�������������ͬ����
-     * TextStateDelegate ��ʧ��ˢ��ʱֻ���õ� XML ���ʼ���׶α���ľ��ı���</p>
-     *
-     * <p>ί���ڲ�״̬�ı��л�Ҳ�ᾭ���˻ص���TextStateDelegate ��ʶ��������״̬ˢ��
-     * �������䲢���Ըôλص����Ӷ�ֻ�����û�/ҵ�����õ�Ĭ���ı���</p>
+     * <p>直接编辑 Editable 不一定经过 setText，需要同步更新状态文字的默认值，
+     * 避免失焦刷新时恢复为旧文本。委托内部的状态切换会自行识别，防止覆盖默认值。</p>
      */
     @Override
     protected void onTextChanged(CharSequence text, int start, int lengthBefore, int lengthAfter) {
@@ -123,7 +119,7 @@ public class ShapeEditText extends AppCompatEditText implements
 
     @Override
     protected void onDraw(Canvas canvas) {
-        // �ȸ��½��� Shader���ٽ��� EditText �������֡�ѡ�����͹�ꡣ
+        // 更新渐变 Shader 后，由 EditText 绘制文字、选区和光标。
         mTextColorBuilder.onDraw(this, canvas, getPaint());
         super.onDraw(canvas);
     }
@@ -140,9 +136,9 @@ public class ShapeEditText extends AppCompatEditText implements
 
     @Override
     public void onEditorAction(int actionCode) {
-        // ҵ�� IME ����������ֱ�ӱ����������������������ٷַ��ص���
+        // 在业务 IME 回调读取或保存文本前统一舍入。
         formatDecimalInput();
-        // ��ִ�и���Ĭ�ϴ������ⲿ������������ί�б�֤��ɶ���һ��������̡�
+        // 保留父类和业务监听器处理，再执行组件的收键盘逻辑。
         super.onEditorAction(actionCode);
         mCloseKeyboardEditTextDelegate.onEditorAction(actionCode);
     }
@@ -153,7 +149,7 @@ public class ShapeEditText extends AppCompatEditText implements
                 && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
             formatDecimalInput();
         }
-        // �����ȴ����������ݣ�ί������������ȷ�ϵ� Enter ̧���¼���
+        // 父类处理原有按键行为，委托补充普通回车和数字键盘回车。
         boolean handled = super.onKeyUp(keyCode, event);
         return mCloseKeyboardEditTextDelegate.onKeyUp(keyCode, event) || handled;
     }
@@ -161,8 +157,8 @@ public class ShapeEditText extends AppCompatEditText implements
     @Override
     protected void onFocusChanged(boolean focused, int direction,
             android.graphics.Rect previouslyFocusedRect) {
-        // �����֪ͨҵ�񽹵����������ǰ���������ʧ�������õ�ͬһ������ֵ��
-        // ���๹���ڼ�Ҳ���ַܷ������¼�����ʱ Builder �;���������δ��ʼ����
+        // 在通知业务失焦监听器前格式化，使回调读取舍入后的文本。
+        // 父类构造期间也可能分发焦点事件，此时 Builder 和精度属性尚未初始化。
         if (!focused && mShapeDrawableBuilder != null) {
             formatDecimalInput();
         }
@@ -175,7 +171,7 @@ public class ShapeEditText extends AppCompatEditText implements
 
     @Override
     protected void onDetachedFromWindow() {
-        // �ؼ��Ƴ�ʱȡ��ί���еȴ�ִ�е�ȫѡ���񣬱���ҳ�����ٺ��Իص��ɿؼ���
+        // 控件移除时取消待执行的全选任务，避免页面销毁后访问旧控件。
         mCloseKeyboardEditTextDelegate.onDetachedFromWindow();
         super.onDetachedFromWindow();
     }
@@ -185,36 +181,36 @@ public class ShapeEditText extends AppCompatEditText implements
         return mTextStateDelegate;
     }
 
-    /** �����������ǿί�У����� Java �ж�̬���ػ�����������̡� */
+    /** 返回输入框增强委托，可用于动态控制收键盘等行为。 */
     public CloseKeyboardEditTextDelegate getCloseKeyboardEditTextDelegate() {
         return mCloseKeyboardEditTextDelegate;
     }
 
-    /** ���ص�ǰ�Ƿ�������ռ��̡��۽�ȫѡ��ʧ�����ع�������� */
+    /** 返回是否启用收键盘、聚焦全选和失焦隐藏光标功能。 */
     public boolean isCloseKeyboardEnabled() {
         return mCloseKeyboardEditTextDelegate.isEnabled();
     }
 
-    /** ��̬������ر��������ǿ������ */
+    /** 动态开启或关闭输入框增强功能。 */
     public void setCloseKeyboardEnabled(boolean enabled) {
         mCloseKeyboardEditTextDelegate.setEnabled(enabled);
     }
 
-    /** ����ת�ƽ��㲢���������̡� */
+    /** 先格式化输入，再转移焦点并隐藏软键盘。 */
     public void closeKeyboard() {
         formatDecimalInput();
         mCloseKeyboardEditTextDelegate.closeKeyboard();
     }
 
-    /** ����С�����ȣ�-1 ��ʾ���Զ���ʽ���� */
+    /** 返回小数精度，-1 表示关闭自动格式化。 */
     public int getDecimalScale() {
         return mDecimalScale;
     }
 
     /**
-     * ȷ�ϱ���ǰͳһ��ʽ�����е� ShapeEditText�������Գ��н���������
+     * 在确认保存前统一格式化表单中的 ShapeEditText，包括仍持有焦点的输入框。
      *
-     * @param root �����򵯴��ĸ� View���ı��������ֶ������ظ��������ų�����
+     * @param root 表单或弹窗的根 View，文本、密码和整数字段由各控件自行排除
      */
     public static void formatDecimalInputs(View root) {
         if (root instanceof ShapeEditText) {
@@ -228,10 +224,10 @@ public class ShapeEditText extends AppCompatEditText implements
     }
 
     /**
-     * ����С�����ȣ���ͨ����ʹ�� 2����γ��ʹ�� 8�����ֱ�ʶ��ʹ�� -1 ����ԭ�ġ�
+     * 设置小数精度，普通数值使用 2，经纬度使用 8，数字标识可设为 -1 保留原文。
      *
-     * @param scale �Ǹ�С��λ���������ڹرո�ʽ���� -1
-     * @throws IllegalArgumentException С�� -1 ʱ�׳�
+     * @param scale 非负的小数位数，-1 表示关闭自动格式化
+     * @throws IllegalArgumentException 小于 -1 时抛出
      */
     public void setDecimalScale(int scale) {
         if (scale < -1) {
@@ -241,12 +237,12 @@ public class ShapeEditText extends AppCompatEditText implements
     }
 
     /**
-     * ��ʮ���� HALF_UP ������ǰ���룬������ת�ƽ����ȷ�ϰ�ť�ڶ�ȡǰ���á�
+     * 按十进制 HALF_UP 规则格式化当前输入，可在确认按钮读取文本前主动调用。
      *
-     * <p>������ numberDecimal�����ơ��˺ŵ��ı������롢�绰���������뱣��ԭ�ġ�
-     * �����ڼ䱣��ԭʼ���ȣ������༭ʱһ�����벢����λ����������λ���뷴�����롣
-     * ��ֵ�����š�С�����δ������ݽ���ҵ��У�顣���г��Ⱥͷ�Χ
-     * InputFilter ������Ч��������ѡ��Χ��ʵ���ı��������ã�������˺�Խ�硣</p>
+     * <p>仅处理启用状态下的 numberDecimal 输入，名称、账号等文本、密码、电话和整数
+     * 保持原文。编辑过程中保留额外小数，完成编辑时一次舍入并补足位数。
+     * 无法解析的中间态保持原文，交给业务校验。现有长度和范围 InputFilter 继续生效，
+     * 选择范围依据实际文本长度设置，避免过滤后发生越界。</p>
      */
     public void formatDecimalInput() {
         int inputType = getInputType();
@@ -264,7 +260,7 @@ public class ShapeEditText extends AppCompatEditText implements
         String text = editable.toString();
         final String formatted;
         try {
-            // ֱ�Ӵ��ַ������죬������ת double ���� 1.005 ��ʮ�����ٽ�ֵʧ�档
+            // 直接从字符串构造十进制数，避免先转 double 影响 1.005 等临界值。
             BigDecimal value = new BigDecimal(text.trim());
             formatted = value.setScale(mDecimalScale, RoundingMode.HALF_UP).toPlainString();
         } catch (NumberFormatException exception) {
@@ -277,7 +273,7 @@ public class ShapeEditText extends AppCompatEditText implements
         int selectionEnd = getSelectionEnd();
         mFormattingDecimal = true;
         try {
-            // ԭ���޸�ͬһ�� Editable�������ִ�е�ҵ�� TextWatcher Ҳ��ȡ������ֵ��
+            // 原地更新同一个 Editable，业务 TextWatcher 可读取舍入后的文本。
             editable.replace(0, editable.length(), formatted);
             int length = length();
             setSelection(selectionStart < 0 ? length : Math.min(selectionStart, length),
@@ -289,7 +285,7 @@ public class ShapeEditText extends AppCompatEditText implements
 
     @Override
     public boolean performClick() {
-        // EditText �����������۽��ͱ༭������ֻ��Ͽؼ������ĵ���ص���ڡ�
+        // 保留 EditText 的聚焦和编辑行为，仅遵守控件声明的点击拦截配置。
         if (mShapeDrawableBuilder.shouldBlockTouch()) {
             return false;
         }

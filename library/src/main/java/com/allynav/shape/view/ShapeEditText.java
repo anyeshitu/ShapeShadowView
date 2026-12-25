@@ -3,7 +3,13 @@ package com.allynav.shape.view;
 import android.content.Context;
 import android.content.res.TypedArray;
 import android.graphics.Canvas;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.method.PasswordTransformationMethod;
 import android.util.AttributeSet;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
 import androidx.appcompat.widget.AppCompatEditText;
 import com.allynav.shape.R;
 import com.allynav.shape.builder.ShapeDrawableBuilder;
@@ -14,15 +20,17 @@ import com.allynav.shape.config.IGetTextStateDelegate;
 import com.allynav.shape.other.CloseKeyboardEditTextDelegate;
 import com.allynav.shape.other.TextStateDelegate;
 import com.allynav.shape.styleable.ShapeEditTextStyleable;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 /**
- *    author : Android 轮子哥
+ *    author : Android ���Ӹ�
  *    github : https://github.com/getActivity/ShapeView
  *    time   : 2021/07/17
- *    desc   : 支持 Shape 背景、状态文字色、渐变和描边的 EditText
+ *    desc   : ֧�� Shape ������״̬����ɫ���������ߵ� EditText
  *
- * <p>输入和 Editable 生命周期继续由 AppCompatEditText 负责。本类只同步背景、文字绘制、
- * 可选状态文本，以及一个默认关闭的输入框增强委托。</p>
+ * <p>����� Editable �������ڼ����� AppCompatEditText ���𡣱���ֻͬ�����������ֻ��ơ�
+ * ��ѡ״̬�ı���ʮ���ƾ��ȣ��Լ�һ��Ĭ�Ϲرյ��ռ���ί�С�</p>
  */
 public class ShapeEditText extends AppCompatEditText implements
         IGetShapeDrawableBuilder, IGetTextColorBuilder, IGetTextStateDelegate {
@@ -33,6 +41,10 @@ public class ShapeEditText extends AppCompatEditText implements
     private final TextColorBuilder mTextColorBuilder;
     private final TextStateDelegate mTextStateDelegate;
     private final CloseKeyboardEditTextDelegate mCloseKeyboardEditTextDelegate;
+    /** ��ͨС��������λ����γ����ʽ���ð�λ��-1 ��ʾ��������ԭ�ġ� */
+    private int mDecimalScale = 2;
+    /** ��ֹ�����ı�����ҵ����������ٴν��뾫�ȴ����� */
+    private boolean mFormattingDecimal;
 
     public ShapeEditText(Context context) {
         this(context, null);
@@ -45,7 +57,7 @@ public class ShapeEditText extends AppCompatEditText implements
     public ShapeEditText(Context context, AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
 
-        // 所有 Builder 完成属性复制后立即回收 TypedArray，再应用初始外观。
+        // ���� Builder ������Ը��ƺ��������� TypedArray����Ӧ�ó�ʼ��ۡ�
         TypedArray typedArray = context.obtainStyledAttributes(attrs, R.styleable.ShapeEditText);
         mShapeDrawableBuilder = new ShapeDrawableBuilder(this, attrs, typedArray, STYLEABLE);
         mTextColorBuilder = new TextColorBuilder(this, typedArray, STYLEABLE);
@@ -53,6 +65,7 @@ public class ShapeEditText extends AppCompatEditText implements
         mCloseKeyboardEditTextDelegate = new CloseKeyboardEditTextDelegate(
                 this, typedArray.getBoolean(
                         R.styleable.ShapeEditText_shape_closeKeyboardEnable, false));
+        setDecimalScale(typedArray.getInt(R.styleable.ShapeEditText_shape_decimalScale, 2));
         typedArray.recycle();
 
         mShapeDrawableBuilder.intoBackground();
@@ -77,19 +90,20 @@ public class ShapeEditText extends AppCompatEditText implements
             super.setText(text, type);
         }
         if (mTextStateDelegate != null) {
-            mTextStateDelegate.onTextSet(text);
+            // ���Ȼ�Χ���������ܸı���Σ�״̬�ָ������¼ʵ����Ч���ı���
+            mTextStateDelegate.onTextSet(getText());
         }
     }
 
     /**
-     * 同步用户直接编辑产生的文本变化。
+     * ͬ���û�ֱ�ӱ༭�������ı��仯��
      *
-     * <p>键盘输入、删除和粘贴会修改 EditText 的 Editable，并通过这个回调通知控件，
-     * 但不会再次进入 {@link #setText(CharSequence, BufferType)}。如果不在这里同步，
-     * TextStateDelegate 在失焦刷新时只能拿到 XML 或初始化阶段保存的旧文本。</p>
+     * <p>�������롢ɾ����ճ�����޸� EditText �� Editable����ͨ������ص�֪ͨ�ؼ���
+     * �������ٴν��� {@link #setText(CharSequence, BufferType)}�������������ͬ����
+     * TextStateDelegate ��ʧ��ˢ��ʱֻ���õ� XML ���ʼ���׶α���ľ��ı���</p>
      *
-     * <p>委托内部状态文本切换也会经过此回调；TextStateDelegate 会识别自身的状态刷新
-     * 保护区间并忽略该次回调，从而只保存用户/业务设置的默认文本。</p>
+     * <p>ί���ڲ�״̬�ı��л�Ҳ�ᾭ���˻ص���TextStateDelegate ��ʶ��������״̬ˢ��
+     * �������䲢���Ըôλص����Ӷ�ֻ�����û�/ҵ�����õ�Ĭ���ı���</p>
      */
     @Override
     protected void onTextChanged(CharSequence text, int start, int lengthBefore, int lengthAfter) {
@@ -109,7 +123,7 @@ public class ShapeEditText extends AppCompatEditText implements
 
     @Override
     protected void onDraw(Canvas canvas) {
-        // 先更新渐变 Shader，再交给 EditText 绘制文字、选择区和光标。
+        // �ȸ��½��� Shader���ٽ��� EditText �������֡�ѡ�����͹�ꡣ
         mTextColorBuilder.onDraw(this, canvas, getPaint());
         super.onDraw(canvas);
     }
@@ -126,14 +140,20 @@ public class ShapeEditText extends AppCompatEditText implements
 
     @Override
     public void onEditorAction(int actionCode) {
-        // 先执行父类默认处理和外部监听器，再由委托保证完成动作一定收起键盘。
+        // ҵ�� IME ����������ֱ�ӱ����������������������ٷַ��ص���
+        formatDecimalInput();
+        // ��ִ�и���Ĭ�ϴ������ⲿ������������ί�б�֤��ɶ���һ��������̡�
         super.onEditorAction(actionCode);
         mCloseKeyboardEditTextDelegate.onEditorAction(actionCode);
     }
 
     @Override
     public boolean onKeyUp(int keyCode, android.view.KeyEvent event) {
-        // 父类先处理输入内容；委托随后仅拦截已确认的 Enter 抬起事件。
+        if (!event.isCanceled() && event.hasNoModifiers()
+                && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            formatDecimalInput();
+        }
+        // �����ȴ����������ݣ�ί������������ȷ�ϵ� Enter ̧���¼���
         boolean handled = super.onKeyUp(keyCode, event);
         return mCloseKeyboardEditTextDelegate.onKeyUp(keyCode, event) || handled;
     }
@@ -141,14 +161,21 @@ public class ShapeEditText extends AppCompatEditText implements
     @Override
     protected void onFocusChanged(boolean focused, int direction,
             android.graphics.Rect previouslyFocusedRect) {
+        // �����֪ͨҵ�񽹵����������ǰ���������ʧ�������õ�ͬһ������ֵ��
+        // ���๹���ڼ�Ҳ���ַܷ������¼�����ʱ Builder �;���������δ��ʼ����
+        if (!focused && mShapeDrawableBuilder != null) {
+            formatDecimalInput();
+        }
         super.onFocusChanged(focused, direction, previouslyFocusedRect);
-        mCloseKeyboardEditTextDelegate.onFocusChanged(
-                focused, direction, previouslyFocusedRect);
+        if (mCloseKeyboardEditTextDelegate != null) {
+            mCloseKeyboardEditTextDelegate.onFocusChanged(
+                    focused, direction, previouslyFocusedRect);
+        }
     }
 
     @Override
     protected void onDetachedFromWindow() {
-        // 控件移除时取消委托中等待执行的全选任务，避免页面销毁后仍回调旧控件。
+        // �ؼ��Ƴ�ʱȡ��ί���еȴ�ִ�е�ȫѡ���񣬱���ҳ�����ٺ��Իص��ɿؼ���
         mCloseKeyboardEditTextDelegate.onDetachedFromWindow();
         super.onDetachedFromWindow();
     }
@@ -158,29 +185,111 @@ public class ShapeEditText extends AppCompatEditText implements
         return mTextStateDelegate;
     }
 
-    /** 返回输入框增强委托，可在 Java 中动态开关或主动收起键盘。 */
+    /** �����������ǿί�У����� Java �ж�̬���ػ�����������̡� */
     public CloseKeyboardEditTextDelegate getCloseKeyboardEditTextDelegate() {
         return mCloseKeyboardEditTextDelegate;
     }
 
-    /** 返回当前是否开启完成收键盘、聚焦全选和失焦隐藏光标能力。 */
+    /** ���ص�ǰ�Ƿ�������ռ��̡��۽�ȫѡ��ʧ�����ع�������� */
     public boolean isCloseKeyboardEnabled() {
         return mCloseKeyboardEditTextDelegate.isEnabled();
     }
 
-    /** 动态开启或关闭输入框增强能力。 */
+    /** ��̬������ر��������ǿ������ */
     public void setCloseKeyboardEnabled(boolean enabled) {
         mCloseKeyboardEditTextDelegate.setEnabled(enabled);
     }
 
-    /** 主动转移焦点并收起软键盘。 */
+    /** ����ת�ƽ��㲢���������̡� */
     public void closeKeyboard() {
+        formatDecimalInput();
         mCloseKeyboardEditTextDelegate.closeKeyboard();
+    }
+
+    /** ����С�����ȣ�-1 ��ʾ���Զ���ʽ���� */
+    public int getDecimalScale() {
+        return mDecimalScale;
+    }
+
+    /**
+     * ȷ�ϱ���ǰͳһ��ʽ�����е� ShapeEditText�������Գ��н���������
+     *
+     * @param root �����򵯴��ĸ� View���ı��������ֶ������ظ��������ų�����
+     */
+    public static void formatDecimalInputs(View root) {
+        if (root instanceof ShapeEditText) {
+            ((ShapeEditText) root).formatDecimalInput();
+        } else if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int index = 0; index < group.getChildCount(); index++) {
+                formatDecimalInputs(group.getChildAt(index));
+            }
+        }
+    }
+
+    /**
+     * ����С�����ȣ���ͨ����ʹ�� 2����γ��ʹ�� 8�����ֱ�ʶ��ʹ�� -1 ����ԭ�ġ�
+     *
+     * @param scale �Ǹ�С��λ���������ڹرո�ʽ���� -1
+     * @throws IllegalArgumentException С�� -1 ʱ�׳�
+     */
+    public void setDecimalScale(int scale) {
+        if (scale < -1) {
+            throw new IllegalArgumentException("decimalScale must be at least -1");
+        }
+        mDecimalScale = scale;
+    }
+
+    /**
+     * ��ʮ���� HALF_UP ������ǰ���룬������ת�ƽ����ȷ�ϰ�ť�ڶ�ȡǰ���á�
+     *
+     * <p>������ numberDecimal�����ơ��˺ŵ��ı������롢�绰���������뱣��ԭ�ġ�
+     * �����ڼ䱣��ԭʼ���ȣ������༭ʱһ�����벢����λ����������λ���뷴�����롣
+     * ��ֵ�����š�С�����δ������ݽ���ҵ��У�顣���г��Ⱥͷ�Χ
+     * InputFilter ������Ч��������ѡ��Χ��ʵ���ı��������ã�������˺�Խ�硣</p>
+     */
+    public void formatDecimalInput() {
+        int inputType = getInputType();
+        if (mFormattingDecimal || mDecimalScale < 0 || !isEnabled()
+                || (inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_NUMBER
+                || (inputType & InputType.TYPE_NUMBER_FLAG_DECIMAL) == 0
+                || (inputType & InputType.TYPE_MASK_VARIATION) == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                || getTransformationMethod() instanceof PasswordTransformationMethod) {
+            return;
+        }
+        Editable editable = getText();
+        if (editable == null) {
+            return;
+        }
+        String text = editable.toString();
+        final String formatted;
+        try {
+            // ֱ�Ӵ��ַ������죬������ת double ���� 1.005 ��ʮ�����ٽ�ֵʧ�档
+            BigDecimal value = new BigDecimal(text.trim());
+            formatted = value.setScale(mDecimalScale, RoundingMode.HALF_UP).toPlainString();
+        } catch (NumberFormatException exception) {
+            return;
+        }
+        if (text.equals(formatted)) {
+            return;
+        }
+        int selectionStart = getSelectionStart();
+        int selectionEnd = getSelectionEnd();
+        mFormattingDecimal = true;
+        try {
+            // ԭ���޸�ͬһ�� Editable�������ִ�е�ҵ�� TextWatcher Ҳ��ȡ������ֵ��
+            editable.replace(0, editable.length(), formatted);
+            int length = length();
+            setSelection(selectionStart < 0 ? length : Math.min(selectionStart, length),
+                    selectionEnd < 0 ? length : Math.min(selectionEnd, length));
+        } finally {
+            mFormattingDecimal = false;
+        }
     }
 
     @Override
     public boolean performClick() {
-        // EditText 仍允许触摸聚焦和编辑；这里只阻断控件自身的点击回调入口。
+        // EditText �����������۽��ͱ༭������ֻ��Ͽؼ������ĵ���ص���ڡ�
         if (mShapeDrawableBuilder.shouldBlockTouch()) {
             return false;
         }
